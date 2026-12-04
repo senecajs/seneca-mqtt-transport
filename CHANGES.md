@@ -32,8 +32,7 @@ release. The last published version is 1.2.0.
   the `seneca` and `mqtt` types.
 * Tests run against a real Mosquitto 2.1 broker: `docker-compose.yml`,
   `npm run services:up` / `services:down`, `SENECA_TEST_MQTT_HOST` /
-  `SENECA_TEST_MQTT_PORT`. `npm test` builds before running Jest. The
-  broker test also runs with `@seneca/transport` loaded first. New tests
+  `SENECA_TEST_MQTT_PORT`. The broker test also runs with `@seneca/transport` loaded first. New tests
   cover pass-through `connect.opts`, an unknown option and the
   `transport/utils` check; the `happy` test now loads the plugin. The
   tests no longer load `seneca-promisify` (D4) or `seneca-entity`.
@@ -41,6 +40,12 @@ release. The last published version is 1.2.0.
   `^9.0.0`, `@seneca/doc` `^9.0.0` and `@types/node` `^24.0.0`;
   `seneca-entity`, `seneca-promisify` and the unused `@seneca/maintain`
   are removed.
+* Tests run on the Node.js test runner (`node:test`) with
+  `node:assert/strict`. `npm test` compiles the tests with `src/` into
+  `dist-test/` (`tsc -p test`) and no longer builds `dist/` first.
+  `jest`, `@types/jest`, `esbuild-jest`, `esbuild` and `jest.config.js`
+  are removed. The 5 tests are the same. The repository has an `.nvmrc`
+  that selects Node.js 24.
 * `repository.url` uses `git+https`, `publishConfig.access` is
   `public`, and README.md and CHANGES.md are in the package. The local
   publish scripts are removed.
