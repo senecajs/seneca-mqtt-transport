@@ -1,5 +1,8 @@
 /* Copyright © 2022-2026 Seneca Project Contributors, MIT License. */
 
+import { describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+
 import Seneca from 'seneca'
 import { connect, MqttClient } from 'mqtt'
 
@@ -47,13 +50,17 @@ const setups: [string, (seneca: any) => any][] = [
 
 describe('mqtt-transport', () => {
   test('happy', async () => {
-    expect(MqttTransportDoc).toBeDefined()
+    assert.notEqual(MqttTransportDoc, undefined)
 
     // connect.opts is passed to mqtt.connect() as is, so options that the
     // defaults do not name, such as clientId and keepalive, are accepted.
     // No topics: the plugin ends the connection once it is made. No retry,
     // so the test also passes without a broker.
-    const opts = { clientId: 'happy-' + Date.now(), keepalive: 30, reconnectPeriod: 0 }
+    const opts = {
+      clientId: 'happy-' + Date.now(),
+      keepalive: 30,
+      reconnectPeriod: 0,
+    }
     const seneca = Seneca({ legacy: false })
       .test()
       .use(MqttTransport, {
@@ -62,8 +69,9 @@ describe('mqtt-transport', () => {
     await ready(seneca)
 
     const plugin = seneca.find_plugin('MqttTransport')
-    expect(plugin.options.connect).toEqual({ brokerUrl: BROKER_URL, opts })
-    expect(plugin.options.topic).toEqual({})
+    assert.ok(plugin)
+    assert.deepEqual(plugin.options.connect, { brokerUrl: BROKER_URL, opts })
+    assert.deepEqual(plugin.options.topic, {})
 
     await close(seneca)
   })
@@ -76,7 +84,7 @@ describe('mqtt-transport', () => {
     )
     seneca.use(MqttTransport, { connect: { brokerUrl: BROKER_URL }, bad: 1 })
     await ready(seneca)
-    expect(errs[0]?.code).toEqual('invalid_plugin_option')
+    assert.equal(errs[0]?.code, 'invalid_plugin_option')
     await close(seneca)
   })
 
@@ -97,79 +105,85 @@ describe('mqtt-transport', () => {
     })
     await ready(seneca)
 
-    expect(errs[0]?.code).toEqual('plugin_define_failed')
-    expect(errs[0]?.message).toMatch(/@seneca\/transport 9/)
+    assert.equal(errs[0]?.code, 'plugin_define_failed')
+    assert.match(errs[0]?.message, /@seneca\/transport 9/)
     await close(seneca)
   })
 
-  test.each(setups)('broker-roundtrip (%s)', async (_label, first) => {
-    const id = Date.now() + '-' + Math.random().toString(36).slice(2)
-    const seen: any[] = []
+  for (const [label, first] of setups) {
+    test(`broker-roundtrip (${label})`, async () => {
+      const id = Date.now() + '-' + Math.random().toString(36).slice(2)
+      const seen: any[] = []
 
-    const seneca = first(Seneca({ legacy: false }).test())
-      .use(MqttTransport, {
-        connect: { brokerUrl: BROKER_URL, opts: { clientId: 'rt-' + id } },
-        topic: {
-          [`test/${id}/sum/#`]: {
-            qos: 1,
-            external: true,
-            msg: 'type:mqtt,role:transport,cmd:sum',
+      const seneca = first(Seneca({ legacy: false }).test())
+        .use(MqttTransport, {
+          connect: { brokerUrl: BROKER_URL, opts: { clientId: 'rt-' + id } },
+          topic: {
+            [`test/${id}/sum/#`]: {
+              qos: 1,
+              external: true,
+              msg: 'type:mqtt,role:transport,cmd:sum',
+            },
+            [`test/${id}/log`]: {
+              qos: 1,
+              external: false,
+              msg: 'type:mqtt,role:transport,cmd:log',
+            },
           },
-          [`test/${id}/log`]: {
-            qos: 1,
-            external: false,
-            msg: 'type:mqtt,role:transport,cmd:log',
-          },
-        },
+        })
+        .message('type:mqtt,role:transport,cmd:sum', async function (msg: any) {
+          const json = JSON.parse(msg.payload.toString())
+          seen.push({ topic: msg.topic, sum: json.x + json.y })
+          return { ok: true }
+        })
+
+      await ready(seneca)
+
+      const received: any[] = []
+      const ext: MqttClient = connect(BROKER_URL)
+      await new Promise((resolve) => ext.on('connect', resolve))
+      ext.on('message', (topic, payload) =>
+        received.push({ topic, json: JSON.parse(payload.toString()) }),
+      )
+      await ext.subscribeAsync(`test/${id}/log`, { qos: 1 })
+
+      // The plugin declares its internal message once connected.
+      await waitFor(() => seneca.has('type:mqtt,role:transport,cmd:log'))
+
+      // Seneca -> broker
+      const out = await seneca.post('type:mqtt,role:transport,cmd:log', {
+        topic: `test/${id}/log`,
+        json: { x: 1 },
       })
-      .message('type:mqtt,role:transport,cmd:sum', async function (msg: any) {
-        const json = JSON.parse(msg.payload.toString())
-        seen.push({ topic: msg.topic, sum: json.x + json.y })
-        return { ok: true }
+      assert.partialDeepStrictEqual(out, { ok: true, sent: true })
+      assert.deepEqual(out.json, { x: 1 })
+      await waitFor(() => 0 < received.length)
+      assert.deepEqual(received[0], { topic: `test/${id}/log`, json: { x: 1 } })
+
+      // Undeclared topic
+      const bad = await seneca.post('type:mqtt,role:transport,cmd:log', {
+        topic: `test/${id}/nope`,
+        json: {},
+      })
+      assert.partialDeepStrictEqual(bad, {
+        ok: false,
+        err: 'topic-not-declared',
       })
 
-    await ready(seneca)
+      // Broker -> Seneca (retry until the plugin subscription is active)
+      const pub = setInterval(
+        () => ext.publish(`test/${id}/sum/a`, JSON.stringify({ x: 2, y: 3 })),
+        100,
+      )
+      try {
+        await waitFor(() => 0 < seen.length)
+      } finally {
+        clearInterval(pub)
+      }
+      assert.deepEqual(seen[0], { topic: `test/${id}/sum/a`, sum: 5 })
 
-    const received: any[] = []
-    const ext: MqttClient = connect(BROKER_URL)
-    await new Promise((resolve) => ext.on('connect', resolve))
-    ext.on('message', (topic, payload) =>
-      received.push({ topic, json: JSON.parse(payload.toString()) }),
-    )
-    await ext.subscribeAsync(`test/${id}/log`, { qos: 1 })
-
-    // The plugin declares its internal message once connected.
-    await waitFor(() => seneca.has('type:mqtt,role:transport,cmd:log'))
-
-    // Seneca -> broker
-    const out = await seneca.post('type:mqtt,role:transport,cmd:log', {
-      topic: `test/${id}/log`,
-      json: { x: 1 },
+      await ext.endAsync()
+      await close(seneca)
     })
-    expect(out).toMatchObject({ ok: true, sent: true, json: { x: 1 } })
-    await waitFor(() => 0 < received.length)
-    expect(received[0]).toEqual({ topic: `test/${id}/log`, json: { x: 1 } })
-
-    // Undeclared topic
-    const bad = await seneca.post('type:mqtt,role:transport,cmd:log', {
-      topic: `test/${id}/nope`,
-      json: {},
-    })
-    expect(bad).toMatchObject({ ok: false, err: 'topic-not-declared' })
-
-    // Broker -> Seneca (retry until the plugin subscription is active)
-    const pub = setInterval(
-      () => ext.publish(`test/${id}/sum/a`, JSON.stringify({ x: 2, y: 3 })),
-      100,
-    )
-    try {
-      await waitFor(() => 0 < seen.length)
-    } finally {
-      clearInterval(pub)
-    }
-    expect(seen[0]).toEqual({ topic: `test/${id}/sum/a`, sum: 5 })
-
-    await ext.endAsync()
-    await close(seneca)
-  })
+  }
 })

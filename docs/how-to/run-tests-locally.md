@@ -19,8 +19,11 @@ Goal: run the test suite against a real Mosquitto broker.
    The broker uses [`test/mosquitto/mosquitto.conf`](../../test/mosquitto/mosquitto.conf),
    which allows anonymous clients.
 
-3. Run the tests. `npm test` builds `dist/` and runs Jest with coverage. It
-   does not start Docker.
+3. Run the tests. `npm test` compiles the tests with `src/` into
+   `dist-test/` (`tsc -p test`) and runs them on the Node.js test runner
+   (`node:test`, with `node:assert/strict`), with a coverage report of
+   `src/`. It does not start Docker. Run the tests whose names match a
+   pattern with `TEST_PATTERN='broker' npm run test-some`.
 
    ```sh
    npm test

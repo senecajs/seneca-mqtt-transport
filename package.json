@@ -22,13 +22,12 @@
   },
   "scripts": {
     "prettier": "prettier --write .",
-    "test": "npm run build && jest --coverage",
-    "test-some": "jest -t",
-    "test-watch": "jest --coverage --watchAll",
+    "test": "tsc -p test && node --enable-source-maps --test --test-timeout=11111 --experimental-test-coverage --test-coverage-include=\"dist-test/src/**\" --test-coverage-include=\"src/**\" \"dist-test/test/*.test.js\"",
+    "test-some": "tsc -p test && node --enable-source-maps --test --test-timeout=11111 --test-name-pattern=\"$TEST_PATTERN\" \"dist-test/test/*.test.js\"",
     "watch": "tsc -w -d",
     "build": "tsc -d",
     "doc": "seneca-doc",
-    "clean": "rm -rf node_modules yarn.lock package-lock.json dist",
+    "clean": "rm -rf node_modules yarn.lock package-lock.json dist dist-test",
     "reset": "npm run clean && npm i && npm run build && npm test && npm run doc",
     "services:up": "docker compose up -d --wait",
     "services:down": "docker compose down -v"
@@ -50,11 +49,7 @@
   "devDependencies": {
     "@seneca/doc": "^9.0.0",
     "@seneca/transport": "^9.0.0",
-    "@types/jest": "^29.5.11",
     "@types/node": "^24.0.0",
-    "esbuild": "^0.19.12",
-    "esbuild-jest": "^0.5.0",
-    "jest": "^29.7.0",
     "prettier": "3.2.4",
     "seneca": "^4.0.0",
     "typescript": "^5.3.3"

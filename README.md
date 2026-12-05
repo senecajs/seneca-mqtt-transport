@@ -81,7 +81,9 @@ Full index: [docs/README.md](docs/README.md).
 ## Contributing
 
 The [Senecajs org](https://github.com/senecajs/) encourages open
-participation. Tests need Node 24 or later and a Mosquitto broker from Docker:
+participation. The tests run on the Node.js test runner (`node:test`)
+with `node:assert/strict`. They need Node 24 or later (`.nvmrc` selects
+24) and a Mosquitto broker from Docker:
 
 ```sh
 npm install
