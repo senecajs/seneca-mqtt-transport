@@ -1,6 +1,9 @@
 /* Copyright © 2024 Seneca Project Contributors, MIT License. */
 
-const docs = {}
+const docs = {
+  messages: {
+  }
+}
 
 export default docs
 
